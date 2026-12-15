@@ -95,4 +95,30 @@ NODE_ENV=production npm run db:migrate
 NODE_ENV=production npm run db:seed
 ```
 
+### Despliegue con PM2 (en una línea)
+
+**Linux / VPS (bash):**
+```bash
+NODE_ENV=production TZ=America/Santiago pm2 start app.js --name cabana-pinohuacho --max-memory-restart 300M --update-env && pm2 save
+```
+
+**Windows (PowerShell):**
+```powershell
+$env:NODE_ENV="production"; $env:TZ="America/Santiago"; pm2 start app.js --name cabana-pinohuacho --max-memory-restart 300M --update-env; pm2 save
+```
+
+Para que arranque automáticamente al reiniciar el servidor (Linux):
+```bash
+pm2 startup
+```
+
+Comandos útiles de mantenimiento:
+```bash
+pm2 status
+pm2 logs cabana-pinohuacho --lines 50
+pm2 restart cabana-pinohuacho --update-env
+```
+
+> **Nota HTTPS:** En producción las cookies de sesión usan `secure: true` con `trust proxy: 1`. Asegúrate de exponer la app detrás de un proxy con HTTPS (Nginx, Caddy o Cloudflare) reenviando la cabecera `X-Forwarded-Proto: https`.
+
 El endpoint de salud está disponible en `/health` y la documentación Swagger en `/api-docs` (en producción requiere sesión de administrador).
