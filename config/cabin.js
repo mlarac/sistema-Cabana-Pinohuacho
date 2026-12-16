@@ -18,7 +18,7 @@ module.exports = {
   currency: 'CLP',
   contact: {
     email: process.env.CABIN_EMAIL || 'info@pinohuacho.cl',
-    notifyEmail: process.env.ADMIN_NOTIFY_EMAIL || process.env.EMAIL_USER || '',
+    notifyEmail: process.env.ADMIN_NOTIFY_EMAIL || process.env.SMTP_USER || process.env.EMAIL_USER || '',
     phone: process.env.CABIN_PHONE || '+56 9 1234 5678',
     whatsapp: whatsappNumber,
     whatsappUrl: `https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Hola, quiero consultar por disponibilidad en Cabaña Pino Huacho.')}`,

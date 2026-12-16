@@ -12,6 +12,7 @@
     "db:migrate": "npx sequelize-cli db:migrate",
     "db:migrate:dates": "node config/migrateLegacyDates.js",
     "db:seed": "npx sequelize-cli db:seed:all",
+    "admin:sync": "node config/syncAdmin.js",
     "images:optimize": "node config/optimizeImages.js"
   },
   "dependencies": {

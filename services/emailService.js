@@ -13,25 +13,60 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function getSmtpUser() {
+  return (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
+}
+
+function getSmtpPass() {
+  return process.env.SMTP_PASS || process.env.EMAIL_PASS || '';
+}
+
+function getFromAddress() {
+  const fromEmail = (process.env.EMAIL_FROM || getSmtpUser()).trim();
+  return fromEmail.includes('<') ? fromEmail : `"${cabin.name}" <${fromEmail}>`;
+}
+
 function isEmailConfigured() {
+  const user = getSmtpUser();
+  const pass = getSmtpPass();
   return Boolean(
     process.env.NODE_ENV !== 'test' &&
-    process.env.EMAIL_USER &&
-    process.env.EMAIL_PASS &&
-    !process.env.EMAIL_USER.includes('your-email') &&
-    !process.env.EMAIL_USER.includes('tu-email')
+    user &&
+    pass &&
+    !user.includes('your-email') &&
+    !user.includes('tu-email')
   );
 }
 
 function getTransporter() {
   if (!cachedTransporter) {
-    cachedTransporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-      }
-    });
+    const user = getSmtpUser();
+    const pass = getSmtpPass();
+    const host = (process.env.SMTP_HOST || '').trim();
+
+    if (host) {
+      const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+      const secure =
+        process.env.SMTP_SECURE !== undefined
+          ? process.env.SMTP_SECURE === 'true'
+          : port === 465;
+
+      cachedTransporter = nodemailer.createTransport({
+        host,
+        port,
+        secure,
+        auth: { user, pass },
+        ...(process.env.SMTP_REJECT_UNAUTHORIZED === 'false'
+          ? { tls: { rejectUnauthorized: false } }
+          : {})
+      });
+    } else {
+      // Fallback compatible con configuración legacy de Gmail
+      cachedTransporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user, pass }
+      });
+    }
   }
   return cachedTransporter;
 }
@@ -42,7 +77,7 @@ async function sendMailSafe(mailOptions) {
   }
   try {
     await getTransporter().sendMail({
-      from: `"${cabin.name}" <${process.env.EMAIL_USER}>`,
+      from: getFromAddress(),
       ...mailOptions
     });
     return { sent: true };
