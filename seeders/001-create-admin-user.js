@@ -1,9 +1,10 @@
+require('dotenv').config();
 const bcrypt = require('bcryptjs');
 
 module.exports = {
   up: async (queryInterface) => {
-    const username = process.env.ADMIN_USERNAME || 'admin';
-    const email = process.env.ADMIN_EMAIL || 'admin@pinohuacho.cl';
+    const username = (process.env.ADMIN_USERNAME || 'admin').trim();
+    const email = (process.env.ADMIN_EMAIL || 'admin@pinohuacho.cl').trim();
     const password = process.env.ADMIN_PASSWORD || 'admin123';
 
     const [existing] = await queryInterface.sequelize.query(
@@ -18,7 +19,7 @@ module.exports = {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    return queryInterface.bulkInsert('Users', [{
+    await queryInterface.bulkInsert('Users', [{
       username,
       email,
       password: hashedPassword,
@@ -26,11 +27,13 @@ module.exports = {
       createdAt: new Date(),
       updatedAt: new Date()
     }]);
+
+    console.log(`Usuario admin "${username}" (${email}) creado correctamente.`);
   },
 
   down: (queryInterface) => {
     return queryInterface.bulkDelete('Users', {
-      username: process.env.ADMIN_USERNAME || 'admin'
+      username: (process.env.ADMIN_USERNAME || 'admin').trim()
     });
   }
 };

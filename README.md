@@ -95,6 +95,24 @@ NODE_ENV=production npm run db:migrate
 NODE_ENV=production npm run db:seed
 ```
 
+Si necesitas **actualizar el usuario/contraseña admin desde tu `.env`** (por ejemplo si ya se creó antes):
+```bash
+NODE_ENV=production npm run admin:sync
+```
+
+### Configuración SMTP en `.env`
+El envío de correos ([emailService.js](services/emailService.js)) se configura directamente en `.env`:
+```env
+SMTP_HOST=mail.tudominio.cl
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=reservas@tudominio.cl
+SMTP_PASS=tu-password-smtp
+EMAIL_FROM=reservas@tudominio.cl
+ADMIN_NOTIFY_EMAIL=admin@tudominio.cl
+```
+*(Usa `SMTP_PORT=465` + `SMTP_SECURE=true` para SSL, o `SMTP_PORT=587` + `SMTP_SECURE=false` para STARTTLS. Si omites `SMTP_HOST`, usará Gmail con `SMTP_USER`/`SMTP_PASS` o `EMAIL_USER`/`EMAIL_PASS`).*
+
 ### Despliegue con PM2 (en una línea)
 
 **Linux / VPS (bash):**
