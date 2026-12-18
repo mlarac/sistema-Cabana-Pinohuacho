@@ -194,6 +194,8 @@ exports.createManualReservation = async (req, res) => {
 
     if (status === 'confirmed') {
       await emailService.sendReservationConfirmedEmail(reservation);
+    } else {
+      await emailService.sendReservationReceivedEmail(reservation);
     }
 
     res.status(201).json({

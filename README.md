@@ -113,6 +113,21 @@ ADMIN_NOTIFY_EMAIL=admin@tudominio.cl
 ```
 *(Usa `SMTP_PORT=465` + `SMTP_SECURE=true` para SSL, o `SMTP_PORT=587` + `SMTP_SECURE=false` para STARTTLS. Si omites `SMTP_HOST`, usará Gmail con `SMTP_USER`/`SMTP_PASS` o `EMAIL_USER`/`EMAIL_PASS`).*
 
+#### Probar el envío de correos (SMTP real y pruebas automatizadas)
+Para verificar la conexión SMTP en tu servidor y enviar un correo de prueba real:
+```bash
+# Envía correo de prueba al ADMIN_NOTIFY_EMAIL configurado en .env
+npm run email:test
+
+# O a un destinatario específico
+npm run email:test -- destinatario@ejemplo.cl
+```
+
+Para ejecutar las pruebas automatizadas de correos (respaldo al huésped + alerta al admin, `replyTo` y escape XSS):
+```bash
+node --test tests/email.test.js
+```
+
 ### Despliegue con PM2 (en una línea)
 
 **Linux / VPS (bash):**
