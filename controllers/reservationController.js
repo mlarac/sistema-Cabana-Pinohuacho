@@ -59,10 +59,7 @@ exports.createReservation = async (req, res) => {
       status: 'pending'
     });
 
-    const [guestMailResult] = await Promise.all([
-      emailService.sendReservationReceivedEmail(reservation),
-      emailService.sendAdminNewReservationEmail(reservation)
-    ]);
+    const { guest: guestMailResult } = await emailService.sendNewReservationNotifications(reservation);
 
     res.status(201).render('booking-success', {
       title: 'Solicitud de Reserva Recibida',
