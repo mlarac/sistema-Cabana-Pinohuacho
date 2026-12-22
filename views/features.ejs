@@ -132,8 +132,9 @@
               data-lightbox-title="<%= photo.title %>" data-lightbox-desc="<%= photo.description %>"
               aria-label="Ampliar foto: <%= photo.title %>">
               <picture>
-                <source srcset="<%= photo.src %>" type="image/webp">
-                <img class="img-fluid gallery-img" src="<%= photo.fallback %>" alt="<%= photo.alt %>" width="1200" height="800" loading="lazy"
+                <source type="image/avif" srcset="<%= photo.avifSrcset %>" sizes="(max-width: 767px) 95vw, (max-width: 991px) 46vw, 360px">
+                <source type="image/webp" srcset="<%= photo.webpSrcset %>" sizes="(max-width: 767px) 95vw, (max-width: 991px) 46vw, 360px">
+                <img class="img-fluid gallery-img" src="<%= photo.src %>" alt="<%= photo.alt %>" width="1200" height="800" loading="lazy"
                   decoding="async">
               </picture>
               <div class="gallery-overlay">

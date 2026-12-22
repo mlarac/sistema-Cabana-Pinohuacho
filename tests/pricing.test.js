@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { sequelize, Availability } = require('../models');
 const pricingService = require('../services/pricingService');
 const availabilityService = require('../services/availabilityService');
+const cacheService = require('../services/cacheService');
 const dateUtils = require('../services/dateUtils');
 
 describe('DateUtils & PricingService', () => {
@@ -15,6 +16,7 @@ describe('DateUtils & PricingService', () => {
 
   beforeEach(async () => {
     await Availability.destroy({ where: {}, truncate: true });
+    cacheService.clear();
   });
 
   it('validates YYYY-MM-DD dates and rejects impossible calendar dates', () => {
@@ -71,5 +73,29 @@ describe('DateUtils & PricingService', () => {
     assert.ok(count >= 4, `Expected at least 4 weekend nights updated, got ${count}`);
     const weekendRow = await Availability.findOne({ where: { priceCategory: 'weekend' } });
     assert.equal(parseFloat(weekendRow.price), 75000);
+  });
+
+  it('caches calendar and pricing reads and invalidates automatically on writes', async () => {
+    cacheService.clear();
+
+    const first = await availabilityService.getMonthCalendar(2027, 11);
+    assert.equal(first.details['2027-11-10'].status, 'available');
+    assert.equal(first.details['2027-11-10'].price, 50000);
+    assert.equal(cacheService.stats().hits, 0);
+
+    // Segunda lectura debe venir del caché en memoria
+    const second = await availabilityService.getMonthCalendar(2027, 11);
+    assert.equal(second.details['2027-11-10'].price, 50000);
+    assert.ok(cacheService.stats().hits >= 1, 'Expected memory cache hit');
+
+    // Al actualizar precios por rango se invalida automáticamente el caché
+    await pricingService.updatePricesByDateRange('2027-11-10', '2027-11-12', 88000, 'special');
+    const afterPriceUpdate = await availabilityService.getMonthCalendar(2027, 11);
+    assert.equal(afterPriceUpdate.details['2027-11-10'].price, 88000);
+
+    // Al bloquear un rango de disponibilidad también se invalida automáticamente
+    await availabilityService.updateRangeStatus('2027-11-10', '2027-11-11', 'maintenance');
+    const afterStatusUpdate = await availabilityService.getMonthCalendar(2027, 11);
+    assert.equal(afterStatusUpdate.details['2027-11-10'].status, 'maintenance');
   });
 });

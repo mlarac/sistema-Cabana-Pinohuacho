@@ -7,6 +7,7 @@ const { sequelize, Reservation, Availability } = require('../models');
 const reservationService = require('../services/reservationService');
 const availabilityService = require('../services/availabilityService');
 const pricingService = require('../services/pricingService');
+const cacheService = require('../services/cacheService');
 
 describe('ReservationService & AvailabilityService', () => {
   before(async () => {
@@ -16,6 +17,7 @@ describe('ReservationService & AvailabilityService', () => {
   beforeEach(async () => {
     await Reservation.destroy({ where: {}, truncate: true });
     await Availability.destroy({ where: {}, truncate: true });
+    cacheService.clear();
   });
 
   const basePayload = {

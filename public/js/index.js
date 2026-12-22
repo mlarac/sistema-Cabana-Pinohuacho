@@ -9,6 +9,7 @@
   let currentYear = 0;
   let currentMonth = 0; // 0-indexed
   let monthDetails = {};
+  const monthCache = new Map();
   let selectedStart = null; // YYYY-MM-DD
   let selectedEnd = null;   // YYYY-MM-DD
 
@@ -69,6 +70,30 @@
     });
 
     setupScrollAnimations();
+
+    // Hidratar el mes actual desde el HTML precargado (0 fetch extra en carga inicial)
+    const preloadEl = document.getElementById('initial-calendar-data');
+    if (preloadEl) {
+      try {
+        const preloaded = JSON.parse(preloadEl.textContent);
+        if (preloaded && preloaded.year && preloaded.month && preloaded.details) {
+          const preloadKey = `${preloaded.year}-${pad2(preloaded.month)}`;
+          monthCache.set(preloadKey, preloaded.details);
+          if (preloaded.year === currentYear && preloaded.month - 1 === currentMonth) {
+            const titleEl = document.getElementById('calendar-title');
+            if (titleEl) {
+              titleEl.textContent = `📅 ${MONTH_NAMES[currentMonth]} ${currentYear}`;
+            }
+            monthDetails = preloaded.details;
+            renderCalendar();
+            return;
+          }
+        }
+      } catch (e) {
+        // Fallback silencioso a loadCalendar()
+      }
+    }
+
     loadCalendar();
   });
 
@@ -101,12 +126,20 @@
       titleEl.textContent = `📅 ${MONTH_NAMES[currentMonth]} ${currentYear}`;
     }
 
+    const monthKey = `${currentYear}-${pad2(currentMonth + 1)}`;
+    if (monthCache.has(monthKey)) {
+      monthDetails = monthCache.get(monthKey);
+      renderCalendar();
+      return;
+    }
+
     try {
       const res = await fetch(
         `/api/availability/${currentYear}/${pad2(currentMonth + 1)}?detailed=1`
       );
       if (!res.ok) throw new Error('HTTP error');
       monthDetails = await res.json();
+      monthCache.set(monthKey, monthDetails);
       renderCalendar();
     } catch (error) {
       console.error('Error loading calendar:', error);

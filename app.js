@@ -89,39 +89,60 @@ app.get('/health', async (req, res) => {
 });
 
 // Session configuration (Sequelize store: compatible con SQLite y MySQL)
+// Solo se ejecuta en rutas con formularios o panel admin para evitar lecturas/escrituras
+// innecesarias en la tabla Sessions durante visitas públicas y consultas /api/*.
 const sessionStore = new SequelizeSessionStore(Session, {
   defaultTtlMs: 24 * 60 * 60 * 1000
 });
 
-app.use(
-  session({
-    name: 'pinohuacho.sid',
-    secret: process.env.SESSION_SECRET || 'dev-only-pino-huacho-secret-key-change-me',
-    store: sessionStore,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: isProd,
-      maxAge: 24 * 60 * 60 * 1000
-    }
-  })
-);
+const sessionMiddleware = session({
+  name: 'pinohuacho.sid',
+  secret: process.env.SESSION_SECRET || 'dev-only-pino-huacho-secret-key-change-me',
+  store: sessionStore,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProd,
+    maxAge: 24 * 60 * 60 * 1000
+  }
+});
+
+const SESSION_PREFIXES = ['/reservar', '/consultar-reserva', '/admin'];
+
+function needsSession(req) {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+    return true;
+  }
+  if (isProd && (req.path === '/api-docs' || req.path.startsWith('/api-docs/'))) {
+    return true;
+  }
+  return SESSION_PREFIXES.some(
+    (prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`)
+  );
+}
+
+app.use((req, res, next) => {
+  if (!needsSession(req)) return next();
+  return sessionMiddleware(req, res, next);
+});
 
 // Global template locals
 app.use((req, res, next) => {
   res.locals.cabin = cabin;
   res.locals.currentYear = new Date().getFullYear();
   res.locals.currentPath = req.path;
+  res.locals.csrfToken = '';
   res.locals.metaDescription =
     'Cabaña Pino Huacho en la Araucanía, Chile. Alojamiento para hasta 5 personas rodeado de bosques nativos cerca de Lican Ray y Coñaripe.';
   next();
 });
 
-// CSRF protection (genera token en sesión y valida en mutaciones)
-app.use(ensureCsrfToken);
+// CSRF protection: primero valida mutaciones (sin crear sesión si falta token),
+// luego genera/expone el token solo en rutas con sesión activa.
 app.use(verifyCsrfToken);
+app.use(ensureCsrfToken);
 
 // Swagger UI: solo abierto en desarrollo; en producción requiere sesión admin
 if (!isProd) {

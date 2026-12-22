@@ -9,6 +9,7 @@ const {
   eachDateInclusive,
   isWeekendNight
 } = require('./dateUtils');
+const cacheService = require('./cacheService');
 
 const VALID_CATEGORIES = ['normal', 'weekend', 'high_season', 'holiday', 'special'];
 
@@ -42,45 +43,54 @@ async function ensureDatesExist(startYMD, endYMD, { transaction } = {}) {
 
 async function getTodayPrice() {
   const today = todayYMD();
-  const record = await Availability.findOne({ where: { date: today } });
-  return record && record.price !== null ? parseFloat(record.price) : cabin.defaultPrice;
+  return cacheService.getOrSet(`price:today:${today}`, async () => {
+    const record = await Availability.findOne({ where: { date: today } });
+    return record && record.price !== null ? parseFloat(record.price) : cabin.defaultPrice;
+  });
 }
 
 async function calculateRangePrice(checkIn, checkOut, { transaction } = {}) {
-  const nightsList = eachNight(checkIn, checkOut);
-  if (nightsList.length === 0) {
-    return { totalPrice: 0, nights: 0, averagePrice: cabin.defaultPrice, prices: [] };
-  }
+  const compute = async () => {
+    const nightsList = eachNight(checkIn, checkOut);
+    if (nightsList.length === 0) {
+      return { totalPrice: 0, nights: 0, averagePrice: cabin.defaultPrice, prices: [] };
+    }
 
-  const lastNight = nightsList[nightsList.length - 1];
-  const rows = await Availability.findAll({
-    where: {
-      date: { [Op.between]: [checkIn, lastNight] }
-    },
-    transaction
-  });
+    const lastNight = nightsList[nightsList.length - 1];
+    const rows = await Availability.findAll({
+      where: {
+        date: { [Op.between]: [checkIn, lastNight] }
+      },
+      transaction
+    });
 
-  const byDate = new Map(rows.map((r) => [r.date, r]));
-  let totalPrice = 0;
-  const prices = nightsList.map((date) => {
-    const row = byDate.get(date);
-    const price = row && row.price !== null ? parseFloat(row.price) : cabin.defaultPrice;
-    const category = row ? row.priceCategory : (isWeekendNight(date) ? 'weekend' : 'normal');
-    totalPrice += price;
-    return { date, price, category };
-  });
+    const byDate = new Map(rows.map((r) => [r.date, r]));
+    let totalPrice = 0;
+    const prices = nightsList.map((date) => {
+      const row = byDate.get(date);
+      const price = row && row.price !== null ? parseFloat(row.price) : cabin.defaultPrice;
+      const category = row ? row.priceCategory : (isWeekendNight(date) ? 'weekend' : 'normal');
+      totalPrice += price;
+      return { date, price, category };
+    });
 
-  return {
-    totalPrice,
-    nights: nightsList.length,
-    averagePrice: Math.round(totalPrice / nightsList.length),
-    prices
+    return {
+      totalPrice,
+      nights: nightsList.length,
+      averagePrice: Math.round(totalPrice / nightsList.length),
+      prices
+    };
   };
+
+  if (transaction) {
+    return compute();
+  }
+  return cacheService.getOrSet(`price:range:${checkIn}:${checkOut}`, compute);
 }
 
 async function updatePricesByDateRange(startYMD, endYMD, price, category = null) {
   const numericPrice = parseFloat(price);
-  return sequelize.transaction(async (transaction) => {
+  const updatedCount = await sequelize.transaction(async (transaction) => {
     await ensureDatesExist(startYMD, endYMD, { transaction });
 
     const updateData = { price: numericPrice };
@@ -88,15 +98,18 @@ async function updatePricesByDateRange(startYMD, endYMD, price, category = null)
       updateData.priceCategory = category;
     }
 
-    const [updatedCount] = await Availability.update(updateData, {
+    const [count] = await Availability.update(updateData, {
       where: {
         date: { [Op.between]: [startYMD, endYMD] }
       },
       transaction
     });
 
-    return updatedCount;
+    return count;
   });
+
+  cacheService.invalidateCalendarAndPriceCache();
+  return updatedCount;
 }
 
 async function updatePricesByCategory(category, price, horizonMonths = 6) {
@@ -107,10 +120,10 @@ async function updatePricesByCategory(category, price, horizonMonths = 6) {
   const startYMD = todayYMD();
   const endYMD = addMonths(startYMD, horizonMonths);
 
-  return sequelize.transaction(async (transaction) => {
+  const updatedCount = await sequelize.transaction(async (transaction) => {
     await ensureDatesExist(startYMD, endYMD, { transaction });
 
-    const [updatedCount] = await Availability.update(
+    const [count] = await Availability.update(
       { price: numericPrice },
       {
         where: { priceCategory: category },
@@ -118,8 +131,11 @@ async function updatePricesByCategory(category, price, horizonMonths = 6) {
       }
     );
 
-    return updatedCount;
+    return count;
   });
+
+  cacheService.invalidateCalendarAndPriceCache();
+  return updatedCount;
 }
 
 async function updateSinglePrice(dayId, price, category) {
@@ -132,6 +148,7 @@ async function updateSinglePrice(dayId, price, category) {
     where: { id: dayId }
   });
 
+  cacheService.invalidateCalendarAndPriceCache();
   return updatedCount;
 }
 

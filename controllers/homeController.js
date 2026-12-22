@@ -1,12 +1,23 @@
 const cabin = require('../config/cabin');
 const { todayYMD } = require('../services/dateUtils');
+const availabilityService = require('../services/availabilityService');
 
 exports.index = async (req, res) => {
   try {
+    const today = todayYMD();
+    const [year, month] = today.split('-').map(Number);
+    const { details } = await availabilityService.getMonthCalendar(year, month);
+    const initialCalendarJson = JSON.stringify({
+      year,
+      month,
+      details
+    }).replace(/</g, '\\u003c');
+
     res.render('index', {
       title: `${cabin.name} - ${cabin.tagline}`,
       metaDescription: `Arrienda ${cabin.name} en la Araucanía. Capacidad hasta ${cabin.maxGuests} personas, ${cabin.bedrooms} habitaciones, calefacción a leña y calendario de disponibilidad en tiempo real.`,
-      currentDate: todayYMD()
+      currentDate: today,
+      initialCalendarJson
     });
   } catch (error) {
     console.error('Error loading home page:', error);

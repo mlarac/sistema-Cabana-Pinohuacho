@@ -1,6 +1,19 @@
 const defaultPrice = parseInt(process.env.DEFAULT_NIGHT_PRICE, 10) || 50000;
 const whatsappNumber = (process.env.CABIN_WHATSAPP || '56912345678').replace(/\D/g, '');
 
+function buildGalleryItem(base, ext, alt, title, description, widths = [480, 800, 1200]) {
+  return {
+    base,
+    src: `/img/${base}.webp`,
+    fallback: `/img/${base}.${ext}`,
+    avifSrcset: widths.map((w) => `/img/${base}-${w}w.avif ${w}w`).join(', '),
+    webpSrcset: widths.map((w) => `/img/${base}-${w}w.webp ${w}w`).join(', '),
+    alt,
+    title,
+    description
+  };
+}
+
 module.exports = {
   name: 'Cabaña Pino Huacho',
   tagline: 'Descanso Natural en el Corazón de la Araucanía',
@@ -60,47 +73,48 @@ module.exports = {
     }
   ],
   gallery: [
-    {
-      src: '/img/portada.webp',
-      fallback: '/img/portada.jpg',
-      alt: 'Vista exterior de Cabaña Pino Huacho',
-      title: 'Arquitectura Natural',
-      description: 'Perfecta integración con el entorno boscoso de Pino Huacho'
-    },
-    {
-      src: '/img/balcon.webp',
-      fallback: '/img/balcon.jpg',
-      alt: 'Balcón y vista interior acogedora de la cabaña',
-      title: 'Terraza y Vista',
-      description: 'Espacios cálidos y confortables con vista directa a la naturaleza'
-    },
-    {
-      src: '/img/comedor.webp',
-      fallback: '/img/comedor.png',
-      alt: 'Comedor y cocina equipada de la cabaña',
-      title: 'Comedor y Cocina Equipada',
-      description: 'Todo lo necesario para compartir y preparar tus comidas'
-    },
-    {
-      src: '/img/paisaje.webp',
-      fallback: '/img/paisaje.png',
-      alt: 'Paisaje natural circundante en la Araucanía',
-      title: 'Paisajes Únicos',
-      description: 'Naturaleza virgen y vistas panorámicas a tu alrededor'
-    },
-    {
-      src: '/img/IMG_20200211_194220.webp',
-      fallback: '/img/IMG_20200211_194220.jpg',
-      alt: 'Detalle interior de la cabaña',
-      title: 'Espacios Acogedores',
-      description: 'Terminaciones en madera que invitan al descanso'
-    },
-    {
-      src: '/img/IMG_20200211_194317.webp',
-      fallback: '/img/IMG_20200211_194317.jpg',
-      alt: 'Ambiente y entorno de Cabaña Pino Huacho',
-      title: 'Entorno Familiar',
-      description: 'Tranquilidad y aire puro cerca de Lican Ray y Coñaripe'
-    }
+    buildGalleryItem(
+      'portada',
+      'jpg',
+      'Vista exterior de Cabaña Pino Huacho',
+      'Arquitectura Natural',
+      'Perfecta integración con el entorno boscoso de Pino Huacho',
+      [640, 1024, 1600]
+    ),
+    buildGalleryItem(
+      'balcon',
+      'jpg',
+      'Balcón y vista interior acogedora de la cabaña',
+      'Terraza y Vista',
+      'Espacios cálidos y confortables con vista directa a la naturaleza'
+    ),
+    buildGalleryItem(
+      'comedor',
+      'png',
+      'Comedor y cocina equipada de la cabaña',
+      'Comedor y Cocina Equipada',
+      'Todo lo necesario para compartir y preparar tus comidas'
+    ),
+    buildGalleryItem(
+      'paisaje',
+      'png',
+      'Paisaje natural circundante en la Araucanía',
+      'Paisajes Únicos',
+      'Naturaleza virgen y vistas panorámicas a tu alrededor'
+    ),
+    buildGalleryItem(
+      'IMG_20200211_194220',
+      'jpg',
+      'Detalle interior de la cabaña',
+      'Espacios Acogedores',
+      'Terminaciones en madera que invitan al descanso'
+    ),
+    buildGalleryItem(
+      'IMG_20200211_194317',
+      'jpg',
+      'Ambiente y entorno de Cabaña Pino Huacho',
+      'Entorno Familiar',
+      'Tranquilidad y aire puro cerca de Lican Ray y Coñaripe'
+    )
   ]
 };

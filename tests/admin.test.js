@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 
 const app = require('../app');
-const { sequelize, User, Reservation } = require('../models');
+const { sequelize, User, Reservation, Session } = require('../models');
 
 function extractCsrfFromHtml(html) {
   const inputMatch = html.match(/name="_csrf"\s+value="([^"]+)"/);
@@ -25,25 +25,48 @@ describe('HTTP Integration: Security, Booking & Admin Panel', () => {
     });
   });
 
-  it('serves health check, public pages, robots.txt and sitemap.xml', async () => {
+  it('serves health check, public pages, robots.txt and sitemap.xml without creating DB sessions', async () => {
+    await Session.destroy({ where: {}, truncate: true });
+
     const health = await request(app).get('/health');
     assert.equal(health.status, 200);
     assert.equal(health.body.status, 'ok');
+    assert.equal(health.headers['set-cookie'], undefined);
 
     const home = await request(app).get('/');
     assert.equal(home.status, 200);
     assert.match(home.text, /Hasta 5 personas/);
+    assert.match(home.text, /id="initial-calendar-data"/);
+    assert.equal(home.headers['set-cookie'], undefined);
 
     const features = await request(app).get('/caracteristicas');
     assert.equal(features.status, 200);
     assert.doesNotMatch(features.text, /images\.pexels\.com/);
+    assert.equal(features.headers['set-cookie'], undefined);
 
     const sitemap = await request(app).get('/sitemap.xml');
     assert.equal(sitemap.status, 200);
     assert.match(sitemap.text, /<urlset/);
+
+    const avail = await request(app).get('/api/availability/2027/01?detailed=1');
+    assert.equal(avail.status, 200);
+    assert.match(avail.headers['cache-control'] || '', /max-age=30/);
+    assert.equal(avail.headers['set-cookie'], undefined);
+
+    const price = await request(app).get('/api/precio');
+    assert.equal(price.status, 200);
+    assert.equal(price.headers['set-cookie'], undefined);
+
+    const notFound = await request(app).get('/ruta-que-no-existe');
+    assert.equal(notFound.status, 404);
+    assert.equal(notFound.headers['set-cookie'], undefined);
+
+    const sessionCount = await Session.count();
+    assert.equal(sessionCount, 0, 'Public GET routes and 404s must not write rows to Sessions table');
   });
 
-  it('rejects POST /reservar without CSRF token and accepts with valid token', async () => {
+  it('rejects POST /reservar without CSRF token (without persisting a session) and accepts with valid token', async () => {
+    await Session.destroy({ where: {}, truncate: true });
     const agent = request.agent(app);
 
     const rejected = await agent.post('/reservar').type('form').send({
@@ -55,6 +78,7 @@ describe('HTTP Integration: Security, Booking & Admin Panel', () => {
       guests: 2
     });
     assert.equal(rejected.status, 403);
+    assert.equal(await Session.count(), 0, 'Rejected POST without CSRF must not create a session row');
 
     const formPage = await agent.get('/reservar');
     assert.equal(formPage.status, 200);
