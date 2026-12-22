@@ -5,10 +5,10 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function ensureCsrfToken(req, res, next) {
   if (!req.session) return next();
-  if (!req.session.csrfToken) {
+  if (!req.session.csrfToken && SAFE_METHODS.has(req.method)) {
     req.session.csrfToken = crypto.randomBytes(32).toString('hex');
   }
-  res.locals.csrfToken = req.session.csrfToken;
+  res.locals.csrfToken = req.session.csrfToken || '';
   next();
 }
 
