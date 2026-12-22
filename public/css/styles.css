@@ -92,7 +92,8 @@ body {
   background-color: var(--primary-color);
   background-image: url('../img/portada.jpg');
   background-image: image-set(
-    url('../img/portada.webp') type('image/webp') 1x,
+    url('../img/portada-1600w.avif') type('image/avif') 1x,
+    url('../img/portada-1600w.webp') type('image/webp') 1x,
     url('../img/portada.jpg') type('image/jpeg') 1x
   );
   background-position: center;
