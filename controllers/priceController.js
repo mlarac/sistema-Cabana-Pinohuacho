@@ -104,6 +104,7 @@ exports.updateSinglePrice = async (req, res) => {
 exports.getCurrentPrice = async (req, res) => {
   try {
     const price = await pricingService.getTodayPrice();
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
     res.json({ price });
   } catch (error) {
     console.error('Error getting current price:', error);
@@ -124,6 +125,7 @@ exports.getPriceRange = async (req, res) => {
     }
 
     const pricing = await pricingService.calculateRangePrice(checkIn, checkOut);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.json(pricing);
   } catch (error) {
     console.error('Error in getPriceRange:', error);

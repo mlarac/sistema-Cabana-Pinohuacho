@@ -5,6 +5,7 @@ const cabin = require('../config/cabin');
 const { eachNight, todayYMD, isValidYMD } = require('./dateUtils');
 const pricingService = require('./pricingService');
 const availabilityService = require('./availabilityService');
+const cacheService = require('./cacheService');
 
 class AppError extends Error {
   constructor(message, statusCode = 400) {
@@ -47,7 +48,7 @@ async function createReservation(payload, { status = 'pending', userId = null, a
     throw new AppError(`El número de huéspedes debe ser entre 1 y ${cabin.maxGuests}`, 400);
   }
 
-  return sequelize.transaction(async (transaction) => {
+  const result = await sequelize.transaction(async (transaction) => {
     const available = await availabilityService.isRangeAvailable(checkIn, checkOut, { transaction });
     if (!available) {
       throw new AppError('Las fechas seleccionadas no están disponibles', 409);
@@ -78,61 +79,70 @@ async function createReservation(payload, { status = 'pending', userId = null, a
 
     return { reservation, pricing };
   });
+
+  cacheService.invalidateCalendarAndPriceCache();
+  return result;
 }
 
 async function confirmReservation(id) {
-  return sequelize.transaction(async (transaction) => {
-    const reservation = await Reservation.findByPk(id, { transaction });
-    if (!reservation) {
+  const reservation = await sequelize.transaction(async (transaction) => {
+    const found = await Reservation.findByPk(id, { transaction });
+    if (!found) {
       throw new AppError('Reserva no encontrada', 404);
     }
-    if (reservation.status === 'cancelled') {
+    if (found.status === 'cancelled') {
       throw new AppError('No se puede confirmar una reserva cancelada', 400);
     }
-    if (reservation.status === 'confirmed') {
-      return reservation;
+    if (found.status === 'confirmed') {
+      return found;
     }
 
-    await reservation.update({ status: 'confirmed' }, { transaction });
-    const nights = eachNight(reservation.checkIn, reservation.checkOut);
+    await found.update({ status: 'confirmed' }, { transaction });
+    const nights = eachNight(found.checkIn, found.checkOut);
     await availabilityService.setDatesStatus(nights, 'occupied', { transaction });
 
-    return reservation;
+    return found;
   });
+
+  cacheService.invalidateCalendarAndPriceCache();
+  return reservation;
 }
 
 async function cancelReservation(id) {
-  return sequelize.transaction(async (transaction) => {
-    const reservation = await Reservation.findByPk(id, { transaction });
-    if (!reservation) {
+  const reservation = await sequelize.transaction(async (transaction) => {
+    const found = await Reservation.findByPk(id, { transaction });
+    if (!found) {
       throw new AppError('Reserva no encontrada', 404);
     }
-    if (reservation.status === 'cancelled') {
-      return reservation;
+    if (found.status === 'cancelled') {
+      return found;
     }
 
-    await reservation.update({ status: 'cancelled' }, { transaction });
+    await found.update({ status: 'cancelled' }, { transaction });
     await availabilityService.freeDatesIfUnoccupied(
-      reservation.checkIn,
-      reservation.checkOut,
-      { excludeReservationId: reservation.id, transaction }
+      found.checkIn,
+      found.checkOut,
+      { excludeReservationId: found.id, transaction }
     );
 
-    return reservation;
+    return found;
   });
+
+  cacheService.invalidateCalendarAndPriceCache();
+  return reservation;
 }
 
 async function updateReservation(id, updates) {
-  return sequelize.transaction(async (transaction) => {
-    const reservation = await Reservation.findByPk(id, { transaction });
-    if (!reservation) {
+  const reservation = await sequelize.transaction(async (transaction) => {
+    const found = await Reservation.findByPk(id, { transaction });
+    if (!found) {
       throw new AppError('Reserva no encontrada', 404);
     }
 
-    const nextCheckIn = updates.checkIn || reservation.checkIn;
-    const nextCheckOut = updates.checkOut || reservation.checkOut;
-    const nextGuests = updates.guests !== undefined ? parseInt(updates.guests, 10) : reservation.guests;
-    const nextStatus = updates.status || reservation.status;
+    const nextCheckIn = updates.checkIn || found.checkIn;
+    const nextCheckOut = updates.checkOut || found.checkOut;
+    const nextGuests = updates.guests !== undefined ? parseInt(updates.guests, 10) : found.guests;
+    const nextStatus = updates.status || found.status;
 
     if (!isValidYMD(nextCheckIn) || !isValidYMD(nextCheckOut) || nextCheckOut <= nextCheckIn) {
       throw new AppError('Rango de fechas inválido', 400);
@@ -141,14 +151,14 @@ async function updateReservation(id, updates) {
       throw new AppError(`El número de huéspedes debe ser entre 1 y ${cabin.maxGuests}`, 400);
     }
 
-    const datesChanged = nextCheckIn !== reservation.checkIn || nextCheckOut !== reservation.checkOut;
-    const oldNights = reservation.status !== 'cancelled'
-      ? eachNight(reservation.checkIn, reservation.checkOut)
+    const datesChanged = nextCheckIn !== found.checkIn || nextCheckOut !== found.checkOut;
+    const oldNights = found.status !== 'cancelled'
+      ? eachNight(found.checkIn, found.checkOut)
       : [];
 
-    if (nextStatus !== 'cancelled' && (datesChanged || reservation.status === 'cancelled')) {
+    if (nextStatus !== 'cancelled' && (datesChanged || found.status === 'cancelled')) {
       const available = await availabilityService.isRangeAvailable(nextCheckIn, nextCheckOut, {
-        excludeReservationId: reservation.id,
+        excludeReservationId: found.id,
         allowedOccupiedDates: oldNights,
         transaction
       });
@@ -157,7 +167,7 @@ async function updateReservation(id, updates) {
       }
     }
 
-    let nextTotalPrice = parseFloat(reservation.totalPrice);
+    let nextTotalPrice = parseFloat(found.totalPrice);
     if (updates.totalPrice !== undefined && updates.totalPrice !== '') {
       nextTotalPrice = parseFloat(updates.totalPrice);
     } else if (datesChanged) {
@@ -165,41 +175,44 @@ async function updateReservation(id, updates) {
       nextTotalPrice = pricing.totalPrice;
     }
 
-    const prevCheckIn = reservation.checkIn;
-    const prevCheckOut = reservation.checkOut;
+    const prevCheckIn = found.checkIn;
+    const prevCheckOut = found.checkOut;
 
-    await reservation.update(
+    await found.update(
       {
-        guestName: updates.guestName ? updates.guestName.trim() : reservation.guestName,
-        guestEmail: updates.guestEmail ? updates.guestEmail.trim().toLowerCase() : reservation.guestEmail,
-        guestPhone: updates.guestPhone ? updates.guestPhone.trim() : reservation.guestPhone,
+        guestName: updates.guestName ? updates.guestName.trim() : found.guestName,
+        guestEmail: updates.guestEmail ? updates.guestEmail.trim().toLowerCase() : found.guestEmail,
+        guestPhone: updates.guestPhone ? updates.guestPhone.trim() : found.guestPhone,
         checkIn: nextCheckIn,
         checkOut: nextCheckOut,
         guests: nextGuests,
         status: nextStatus,
         totalPrice: nextTotalPrice,
-        notes: updates.notes !== undefined ? (updates.notes ? String(updates.notes).trim() : null) : reservation.notes
+        notes: updates.notes !== undefined ? (updates.notes ? String(updates.notes).trim() : null) : found.notes
       },
       { transaction }
     );
 
     if (nextStatus === 'cancelled') {
       await availabilityService.freeDatesIfUnoccupied(prevCheckIn, prevCheckOut, {
-        excludeReservationId: reservation.id,
+        excludeReservationId: found.id,
         transaction
       });
     } else {
       if (datesChanged) {
         await availabilityService.freeDatesIfUnoccupied(prevCheckIn, prevCheckOut, {
-          excludeReservationId: reservation.id,
+          excludeReservationId: found.id,
           transaction
         });
       }
       await availabilityService.setDatesStatus(eachNight(nextCheckIn, nextCheckOut), 'occupied', { transaction });
     }
 
-    return reservation;
+    return found;
   });
+
+  cacheService.invalidateCalendarAndPriceCache();
+  return reservation;
 }
 
 async function lookupByCodeAndEmail(bookingCode, email) {

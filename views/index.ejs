@@ -144,6 +144,9 @@
                 </div>
               </div>
             </div>
+            <% if (typeof initialCalendarJson !== 'undefined' && initialCalendarJson) { %>
+            <script type="application/json" id="initial-calendar-data"><%- initialCalendarJson %></script>
+            <% } %>
 
             <!-- Selected Dates Info -->
             <div id="selected-dates-info" class="mt-4 d-none">

@@ -36,6 +36,7 @@ describe('HTTP Integration: Security, Booking & Admin Panel', () => {
     const home = await request(app).get('/');
     assert.equal(home.status, 200);
     assert.match(home.text, /Hasta 5 personas/);
+    assert.match(home.text, /id="initial-calendar-data"/);
     assert.equal(home.headers['set-cookie'], undefined);
 
     const features = await request(app).get('/caracteristicas');
@@ -49,6 +50,7 @@ describe('HTTP Integration: Security, Booking & Admin Panel', () => {
 
     const avail = await request(app).get('/api/availability/2027/01?detailed=1');
     assert.equal(avail.status, 200);
+    assert.match(avail.headers['cache-control'] || '', /max-age=30/);
     assert.equal(avail.headers['set-cookie'], undefined);
 
     const price = await request(app).get('/api/precio');

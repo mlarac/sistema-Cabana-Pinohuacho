@@ -101,6 +101,7 @@ exports.getAvailability = async (req, res) => {
     const month = parseInt(req.params.month, 10);
     const { simple, details } = await availabilityService.getMonthCalendar(year, month);
 
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     if (req.query.detailed === '1') {
       return res.json(details);
     }
@@ -137,6 +138,7 @@ exports.getAvailabilityRange = async (req, res) => {
       .filter(([, info]) => info.status !== 'available')
       .map(([ymd]) => ymd);
 
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.json({
       available: conflictDates.length === 0,
       conflictDates,
