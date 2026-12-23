@@ -1,0 +1,85 @@
+name: CI/CD - Test y Despliegue a Producción
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Ejecutar pruebas
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Ejecutar suite de tests
+        run: npm test
+
+  deploy:
+    name: Desplegar en VPS con PM2
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Conectar por SSH y desplegar
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script_stop: true
+          script: |
+            # Cargar NVM si Node/PM2 fueron instalados con NVM
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+
+            cd "${{ secrets.VPS_APP_DIR }}"
+
+            echo "==> Actualizando código desde main..."
+            git fetch origin main
+            git checkout main
+            git pull --ff-only origin main
+
+            echo "==> Instalando dependencias..."
+            npm ci
+
+            echo "==> Ejecutando migraciones de base de datos..."
+            NODE_ENV=production npm run db:migrate
+
+            echo "==> Reiniciando aplicación en PM2..."
+            if pm2 describe cabana-pinohuacho > /dev/null 2>&1; then
+              pm2 reload cabana-pinohuacho --update-env
+            else
+              NODE_ENV=production TZ=America/Santiago pm2 start app.js \
+                --name cabana-pinohuacho \
+                --max-memory-restart 300M \
+                --update-env
+            fi
+            pm2 save
+
+            echo "==> Verificando /health..."
+            sleep 3
+            PORT=$(grep -E '^PORT=' .env 2>/dev/null | cut -d '=' -f2 | tr -d '\r' || true)
+            PORT=${PORT:-3000}
+            curl -fsS "http://127.0.0.1:${PORT}/health"
+            echo ""
+            echo "==> Despliegue completado con éxito."
