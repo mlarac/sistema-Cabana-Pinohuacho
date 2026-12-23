@@ -46,13 +46,26 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          script_stop: true
           script: |
-            # Cargar NVM si Node/PM2 fueron instalados con NVM
-            export NVM_DIR="$HOME/.nvm"
-            [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+            # Cargar NVM antes de activar set -u (nvm.sh puede usar variables no definidas)
+            if [ -s "$HOME/.nvm/nvm.sh" ]; then
+              export NVM_DIR="$HOME/.nvm"
+              . "$NVM_DIR/nvm.sh"
+            fi
 
-            cd "${{ secrets.VPS_APP_DIR }}"
+            set -euo pipefail
+
+            # Limpiar saltos de línea o espacios accidentales en VPS_APP_DIR
+            APP_DIR=$(printf '%s' "${{ secrets.VPS_APP_DIR }}" | tr -d '\r\n')
+            APP_DIR="${APP_DIR#"${APP_DIR%%[![:space:]]*}"}"
+            APP_DIR="${APP_DIR%"${APP_DIR##*[![:space:]]}"}"
+
+            if [ -z "$APP_DIR" ] || [ ! -d "$APP_DIR" ]; then
+              echo "ERROR: El directorio VPS_APP_DIR no existe en el servidor."
+              exit 1
+            fi
+
+            cd "$APP_DIR"
 
             echo "==> Actualizando código desde main..."
             git fetch origin main
@@ -76,10 +89,25 @@ jobs:
             fi
             pm2 save
 
-            echo "==> Verificando /health..."
-            sleep 3
-            PORT=$(grep -E '^PORT=' .env 2>/dev/null | cut -d '=' -f2 | tr -d '\r' || true)
+            PORT=$(grep -E '^PORT=' .env 2>/dev/null | tail -n 1 | cut -d '=' -f2- | tr -d '\r"'\'' ' || true)
             PORT=${PORT:-3000}
-            curl -fsS "http://127.0.0.1:${PORT}/health"
-            echo ""
+            echo "==> Verificando http://127.0.0.1:${PORT}/health ..."
+
+            HEALTH_OK=0
+            for i in $(seq 1 10); do
+              if curl -fsS "http://127.0.0.1:${PORT}/health"; then
+                echo ""
+                HEALTH_OK=1
+                break
+              fi
+              echo "Esperando respuesta de la app (intento ${i}/10)..."
+              sleep 2
+            done
+
+            if [ "$HEALTH_OK" -ne 1 ]; then
+              echo "ERROR: La aplicación no respondió en /health"
+              pm2 logs cabana-pinohuacho --lines 30 --nostream || true
+              exit 1
+            fi
+
             echo "==> Despliegue completado con éxito."
